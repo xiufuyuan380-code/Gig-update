@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>スーパーフォックス3D</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+    canvas { display: block; }
+    #hud {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: white;
+      font-size: 20px;
+      font-family: sans-serif;
+      background: rgba(0,0,0,0.5);
+      padding: 8px 12px;
+      border-radius: 8px;
+      z-index: 5;
+    }
+    #minimap {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: rgba(0,0,0,0.5);
+      border: 2px solid white;
+      z-index: 6;
+    }
+    #mapLabel {
+      position: absolute;
+      top: 230px;
+      right: 20px;
+      color: white;
+      font-size: 18px;
+      font-family: sans-serif;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 4px 10px;
+      border-radius: 6px;
+      z-index: 6;
+    }
+    #gameTitle {
+      font-size: 64px;
+      font-weight: bold;
+      color: #FFD700;
+      text-shadow: 4px 4px 0 #000, 8px 8px 0 #aa0000;
+      margin-bottom: 30px;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.05); opacity: 0.8; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    #mobileControls {
+      position: absolute;
+      bottom: 20px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 20;
+      pointer-events: none;
+    }
+    #mobileControls .mobile-left,
+    #mobileControls .mobile-right {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    #mobileControls .mobile-left button,
+    #mobileControls .mobile-right button {
+      width: 80px;
+      height: 80px;
+      font-size: 32px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.4);
+      color: white;
+      backdrop-filter: blur(4px);
+    }
+    #jumpBtn {
+      width: 100px;
+      height: 100px;
+      font-size: 40px;
+      background: rgba(255, 102, 0, 0.9);
+      border-radius: 50%;
+      box-shadow: 0 0 10px #ff6600;
+      align-self: flex-end;
+    }
+    button.glow {
+      background: rgba(255, 255, 255, 0.8) !important;
+      color: black !important;
+      box-shadow: 0 0 12px #fff;
+      transform: scale(1.1);
+    }
+    .colorBtn {
+      width: 40px;
+      height: 40px;
+      border: none;
+      margin: 4px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .colorBtn.selected {
+      outline: 3px solid white;
+    }
+    #stageButtons button {
+      width: 40px;
+      height: 40px;
+      margin: 4px;
+      font-size: 18px;
+      border: none;
+      border-radius: 6px;
+      background: #444;
+      color: white;
+      cursor: pointer;
+    }
+    #stageButtons button:hover {
+      background: #888;
+    }
+  </style>
+</head>
+<body>
+  <div id="titleScreen" style="position:absolute;top:0;left:0;width:100%;height:100%;
+  background: url('https://images.unsplash.com/photo-1506744038136-46273834b3fb') center center / cover no-repeat;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; font-family:sans-serif; z-index:10;">
+    <h1 id="gameTitle">🦊 SUPER FOX 3D 🦊</h1>
+    <button id="startButton" style="font-size:24px; padding:12px 24px; background:#ff6600; color:white; border:none; border-radius:8px; cursor:pointer; margin-top:20px;">スタート</button>
+    <p style="color:white; font-size:18px; margin-top:20px;">
+      操作方法：WASDで移動、スペースでジャンプ<br>
+      スマホでは画面下のボタンを使ってね！
+    </p>
+  </div>
+
+  <div id="hud">
+    コイン: <span id="coinCount">0</span>💰
+    HP: <span id="hpBar">❤️❤️❤️</span><br>
+    タイマー: <span id="timer">60</span> 秒⏰
+  </div>
+
+  <div id="colorButtons" style="position:absolute; top:100px; left:20px; z-index:5; font-family:sans-serif; color:white;">
+    色を選ぶ:<br>
+    <button class="colorBtn selected" data-color="#ff0000" style="background:#ff0000;"></button>
+    <button class="colorBtn" data-color="#00ccff" style="background:#00ccff;"></button>
+    <button class="colorBtn" data-color="#00cc66" style="background:#00cc66;"></button>
+    <button class="colorBtn" data-color="#ffcc00" style="background:#ffcc00;"></button>
+  </div>
+
+  <div id="stageButtons" style="position:absolute; top:240px; left:20px; z-index:5; font-family:sans-serif; color:white;">
+    ステージ選択:<br>
+    <button onclick="loadStage1()">1</button>
+    <button onclick="loadStage2()">2</button>
+    <button onclick="loadStage3()">3</button>
+  </div>
+
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <div id="mapLabel">MAP</div>
+
+  <div id="mobileControls">
+    <div class="mobile-left">
+      <div style="display: flex; justify-content: center;">
+        <button id="upBtn">⬆</button>
+      </div>
+      <div style="display: flex; justify-content: center; gap: 6px;">
+        <button id="leftBtn">⬅</button>
+        <button id="downBtn">⬇</button>
+        <button id="rightBtn">➡</button>
+      </div>
+    </div>
+    <div class="mobile-right">
+      <button id="jumpBtn">🪽</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+  <script>
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const loader = new THREE.TextureLoader();
+const blocks = [], coins = [], enemies = [], enemyPositions = [], enemyDirections = [], obstacles = [], hearts = [], timeItems = [];
+
+const coinDisplay = document.getElementById('coinCount');
+const hpBar = document.getElementById('hpBar');
+const timerDisplay = document.getElementById('timer');
+const minimap = document.getElementById('minimap');
+const miniCtx = minimap.getContext('2d');
+
+const titleScreen = document.getElementById('titleScreen');
+const startButton = document.getElementById('startButton');
+const mobileControls = document.getElementById('mobileControls');
+const leftBtn = document.getElementById('leftBtn');
+const rightBtn = document.getElementById('rightBtn');
+const upBtn = document.getElementById('upBtn');
+const downBtn = document.getElementById('downBtn');
+const jumpBtn = document.getElementById('jumpBtn');
+
+let gameStarted = false;
+let coinCount = 0;
+let hp = 3;
+let timeLeft = 60;
+let isGameOver = false;
+let cameraDistance = 10;
+
+const bgm = new Audio('bgm.mp3');
+bgm.loop = true;
+bgm.volume = 0.5;
+const seJump = new Audio('jump.wav');
+const seCoin = new Audio('coin.wav');
+const seHit = new Audio('hit.wav');
+const seStomp = new Audio('stomp.wav');
+const seGoal = new Audio('goal.wav');
+
+function updateHUD() {
+  coinDisplay.textContent = coinCount;
+  hpBar.textContent = '❤️'.repeat(hp) + '🤍'.repeat(3 - hp);
+  timerDisplay.textContent = timeLeft;
+}
+
+// 地面と光
+const ground = new THREE.Mesh(new THREE.BoxGeometry(100, 1, 100), new THREE.MeshBasicMaterial({ color: 0x228B22 }));
+ground.position.y = -0.5;
+scene.add(ground);
+
+const sunLight = new THREE.DirectionalLight(0xffffcc, 1);
+sunLight.position.set(20, 30, 10);
+scene.add(sunLight);
+
+// ☀️ 太陽
+const sunGeo = new THREE.SphereGeometry(2, 32, 32);
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xFFFF66, emissive: 0xFFFF66 });
+const sun = new THREE.Mesh(sunGeo, sunMat);
+sun.position.set(30, 40, -30);
+scene.add(sun);
+
+// ☁️ 雲
+function createCloud(x, y, z) {
+  const cloud = new THREE.Group();
+  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xeeeeee });
+
+  for (let i = 0; i < 5; i++) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.random() * 1 + 1, 12, 12),
+      cloudMat
+    );
+    puff.position.set(Math.random() * 3 - 1.5, Math.random(), Math.random() * 3 - 1.5);
+    cloud.add(puff);
+  }
+
+  cloud.position.set(x, y, z);
+  scene.add(cloud);
+}
+
+createCloud(10, 15, -10);
+createCloud(-15, 18, -5);
+createCloud(5, 20, 10);
+
+// 天候設定
+function setWeather(type) {
+  switch (type) {
+    case 'sunny':
+      scene.background = new THREE.Color(0x87CEEB);
+      sunLight.intensity = 1;
+      break;
+    case 'rain':
+      scene.background = new THREE.Color(0x555555);
+      sunLight.intensity = 0.5;
+      break;
+    case 'snow':
+      scene.background = new THREE.Color(0xddddff);
+      sunLight.intensity = 0.6;
+      break;
+    case 'night':
+      scene.background = new THREE.Color(0x000022);
+      sunLight.intensity = 0.2;
+      break;
+  }
+}
+
+const weatherTypes = ['sunny', 'rain', 'snow', 'night'];
+let weatherIndex = 0;
+setWeather(weatherTypes[weatherIndex]);
+
+setInterval(() => {
+  if (!gameStarted || isGameOver) return;
+  weatherIndex = (weatherIndex + 1) % weatherTypes.length;
+  setWeather(weatherTypes[weatherIndex]);
+}, 30000); // 30秒ごとに天候が順番に変化
+
+setInterval(() => {
+  if (!gameStarted || isGameOver) return;
+  timeLeft--;
+  updateHUD();
+  if (timeLeft <= 0) {
+    isGameOver = true;
+    alert("⌛ TIME UP! ゲームオーバー 💀");
+    bgm.pause();
+  }
+}, 1000);
+// プレイヤー
+const body = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.MeshBasicMaterial({ color: 0xff0000 }) // 初期色：赤
+);
+body.position.set(0, 0.5, 0);
+scene.add(body);
+
+// 色変更ボタン処理
+document.querySelectorAll('.colorBtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const color = btn.getAttribute('data-color');
+    body.material.color.set(color);
+    document.querySelectorAll('.colorBtn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+  });
+});
+
+// カメラズーム（ホイール）
+window.addEventListener('wheel', (event) => {
+  if (!gameStarted || isGameOver) return;
+  cameraDistance += event.deltaY * 0.01;
+  cameraDistance = Math.max(3, Math.min(30, cameraDistance));
+});
+
+// ジオメトリとマテリアル（共通で使う）
+const blockGeo = new THREE.BoxGeometry(2, 0.5, 2);
+const blockMat = new THREE.MeshBasicMaterial({ color: 0x8B4513 });
+const coinGeo = new THREE.SphereGeometry(0.3, 16, 16);
+const coinMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
+const enemyGeo = new THREE.SphereGeometry(0.5, 16, 16);
+const enemyMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+const heartGeo = new THREE.SphereGeometry(0.3, 16, 16);
+const heartMat = new THREE.MeshBasicMaterial({ color: 0xff3366 });
+const timeGeo = new THREE.SphereGeometry(0.3, 16, 16);
+const timeMat = new THREE.MeshBasicMaterial({ color: 0x00ccff });
+const wallGeo = new THREE.BoxGeometry(1, 2, 1);
+const wallMat = new THREE.MeshBasicMaterial({ color: 0x444444 });
+
+// ゴールの旗
+const pole = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.1, 0.1, 3, 16),
+  new THREE.MeshBasicMaterial({ color: 0x444444 })
+);
+pole.position.set(15, 1.5, -2);
+scene.add(pole);
+
+let flagCloth;
+loader.load('https://threejs.org/examples/textures/uv_grid_opengl.jpg', function(texture) {
+  flagCloth = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 1),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, transparent: true })
+  );
+  flagCloth.position.set(15.75, 2.5, -2);
+  flagCloth.rotation.y = Math.PI;
+  scene.add(flagCloth);
+});
+function clearStage() {
+  [...blocks, ...coins, ...enemies, ...hearts, ...timeItems, ...obstacles].forEach(obj => scene.remove(obj));
+  blocks.length = coins.length = enemies.length = hearts.length = timeItems.length = obstacles.length = 0;
+  enemyPositions.length = enemyDirections.length = 0;
+}
+
+function loadStage1() {
+  clearStage();
+  timeLeft = 60;
+  updateHUD();
+
+  [[3, 0.25, -2], [6, 0.75, -2], [9, 1.25, -2], [12, 1.75, -2]].forEach(pos => {
+    const b = new THREE.Mesh(blockGeo, blockMat);
+    b.position.set(...pos);
+    scene.add(b);
+    blocks.push(b);
+  });
+
+  [[3, 1.2, -2], [6, 2.2, -2], [9, 2.7, -2], [5, 0.6, 2], [8, 1.2, 1], [12, 2.2, -3], [14, 0.6, 0]].forEach(pos => {
+    const c = new THREE.Mesh(coinGeo, coinMat);
+    c.position.set(...pos);
+    scene.add(c);
+    coins.push(c);
+  });
+
+  [[6, 0.5, 2], [10, 0.5, -1], [13, 0.5, -3]].forEach(pos => {
+    const e = new THREE.Mesh(enemyGeo, enemyMat);
+    e.position.set(...pos);
+    scene.add(e);
+    enemies.push(e);
+    enemyPositions.push([...pos]);
+    enemyDirections.push(1);
+  });
+
+  [[5, 0.5, 3], [13, 0.5, 1]].forEach(pos => {
+    const h = new THREE.Mesh(heartGeo, heartMat);
+    h.position.set(...pos);
+    scene.add(h);
+    hearts.push(h);
+  });
+
+  [[8, 0.5, 2], [11, 0.5, -1]].forEach(pos => {
+    const t = new THREE.Mesh(timeGeo, timeMat);
+    t.position.set(...pos);
+    scene.add(t);
+    timeItems.push(t);
+  });
+
+  const wall = new THREE.Mesh(wallGeo, wallMat);
+  wall.position.set(7, 1, 0);
+  scene.add(wall);
+  obstacles.push(wall);
+
+  if (flagCloth) {
+    flagCloth.position.set(15.75, 2.5, -2);
+    pole.position.set(15, 1.5, -2);
+  }
+
+  body.position.set(0, 0.5, 0);
+  velocityY = 0;
+}
+function loadStage2() {
+  clearStage();
+  timeLeft = 50;
+  updateHUD();
+
+  [[2, 0.25, 2], [4, 0.75, 2], [6, 1.25, 2], [8, 1.75, 2]].forEach(pos => {
+    const b = new THREE.Mesh(blockGeo, blockMat);
+    b.position.set(...pos);
+    scene.add(b);
+    blocks.push(b);
+  });
+
+  [[2, 1.2, 2], [4, 2.2, 2], [6, 2.7, 2], [10, 0.6, 3]].forEach(pos => {
+    const c = new THREE.Mesh(coinGeo, coinMat);
+    c.position.set(...pos);
+    scene.add(c);
+    coins.push(c);
+  });
+
+  [[5, 0.5, 5], [9, 0.5, 4], [7, 0.5, 6], [11, 0.5, 3]].forEach(pos => {
+    const e = new THREE.Mesh(enemyGeo, enemyMat);
+    e.position.set(...pos);
+    scene.add(e);
+    enemies.push(e);
+    enemyPositions.push([...pos]);
+    enemyDirections.push(1);
+  });
+
+  [[7, 0.5, 6]].forEach(pos => {
+    const h = new THREE.Mesh(heartGeo, heartMat);
+    h.position.set(...pos);
+    scene.add(h);
+    hearts.push(h);
+  });
+
+  [[3, 0.5, 5]].forEach(pos => {
+    const t = new THREE.Mesh(timeGeo, timeMat);
+    t.position.set(...pos);
+    scene.add(t);
+    timeItems.push(t);
+  });
+
+  const wall2 = new THREE.Mesh(wallGeo, wallMat);
+  wall2.position.set(6, 1, 4);
+  scene.add(wall2);
+  obstacles.push(wall2);
+
+  if (flagCloth) {
+    flagCloth.position.set(12, 2.5, 6);
+    pole.position.set(11.5, 1.5, 6);
+  }
+
+  body.position.set(0, 0.5, 0);
+  velocityY = 0;
+}
+
+function loadStage3() {
+  clearStage();
+  timeLeft = 40;
+  updateHUD();
+
+  [[-2, 0.25, -4], [0, 0.75, -4], [2, 1.25, -4], [4, 1.75, -4], [6, 2.25, -4]].forEach(pos => {
+    const b = new THREE.Mesh(blockGeo, blockMat);
+    b.position.set(...pos);
+    scene.add(b);
+    blocks.push(b);
+  });
+
+  [[-2, 1.2, -4], [0, 2.2, -4], [2, 2.7, -4], [4, 3.2, -4], [6, 3.7, -4]].forEach(pos => {
+    const c = new THREE.Mesh(coinGeo, coinMat);
+    c.position.set(...pos);
+    scene.add(c);
+    coins.push(c);
+  });
+
+  [[3, 0.5, -6], [5, 0.5, -6], [7, 0.5, -5], [9, 0.5, -4], [11, 0.5, -3]].forEach(pos => {
+    const e = new THREE.Mesh(enemyGeo, enemyMat);
+    e.position.set(...pos);
+    scene.add(e);
+    enemies.push(e);
+    enemyPositions.push([...pos]);
+    enemyDirections.push(1.5); // スピードアップ！
+  });
+
+  // ハートなしで難易度アップ！
+
+  [[7, 0.5, -5]].forEach(pos => {
+    const t = new THREE.Mesh(timeGeo, timeMat);
+    t.position.set(...pos);
+    scene.add(t);
+    timeItems.push(t);
+  });
+
+  [[4, 1, -5], [6, 1, -5], [8, 1, -5]].forEach(pos => {
+    const wall = new THREE.Mesh(wallGeo, wallMat);
+    wall.position.set(...pos);
+    scene.add(wall);
+    obstacles.push(wall);
+  });
+
+  if (flagCloth) {
+    flagCloth.position.set(13, 2.5, -6);
+    pole.position.set(12.5, 1.5, -6);
+  }
+
+  body.position.set(0, 0.5, 0);
+  velocityY = 0;
+}
+// 操作
+const keys = {};
+document.addEventListener('keydown', (e) => keys[e.key.toLowerCase()] = true);
+document.addEventListener('keyup', (e) => keys[e.key.toLowerCase()] = false);
+
+function setupMobileControls() {
+  const setKey = (key, value) => () => { keys[key] = value; };
+
+  [upBtn, downBtn, leftBtn, rightBtn, jumpBtn].forEach(btn => {
+    btn.addEventListener('touchstart', () => btn.classList.add('glow'));
+    btn.addEventListener('touchend', () => btn.classList.remove('glow'));
+    btn.addEventListener('touchcancel', () => btn.classList.remove('glow'));
+  });
+
+  leftBtn.addEventListener('touchstart', setKey('a', true));
+  leftBtn.addEventListener('touchend', setKey('a', false));
+  rightBtn.addEventListener('touchstart', setKey('d', true));
+  rightBtn.addEventListener('touchend', setKey('d', false));
+  upBtn.addEventListener('touchstart', setKey('w', true));
+  upBtn.addEventListener('touchend', setKey('w', false));
+  downBtn.addEventListener('touchstart', setKey('s', true));
+  downBtn.addEventListener('touchend', setKey('s', false));
+  jumpBtn.addEventListener('touchstart', () => {
+    if (isOnGround) {
+      velocityY = jumpPower;
+      isOnGround = false;
+      seJump.currentTime = 0;
+      seJump.play();
+    }
+  });
+}
+
+let velocityY = 0;
+let isOnGround = true;
+const gravity = -0.02;
+const jumpPower = 0.6;
+
+function drawMinimap() {
+  miniCtx.clearRect(0, 0, minimap.width, minimap.height);
+  const scale = 5, offsetX = 100, offsetZ = 100;
+
+  miniCtx.fillStyle = '#222';
+  miniCtx.fillRect(0, 0, minimap.width, minimap.height);
+
+  miniCtx.fillStyle = 'red';
+  miniCtx.beginPath();
+  miniCtx.arc(body.position.x * scale + offsetX, body.position.z * scale + offsetZ, 5, 0, Math.PI * 2);
+  miniCtx.fill();
+
+  miniCtx.fillStyle = 'gold';
+  coins.forEach(c => {
+    miniCtx.beginPath();
+    miniCtx.arc(c.position.x * scale + offsetX, c.position.z * scale + offsetZ, 3, 0, Math.PI * 2);
+    miniCtx.fill();
+  });
+
+  miniCtx.fillStyle = '#ff3366';
+  hearts.forEach(h => {
+    miniCtx.beginPath();
+    miniCtx.arc(h.position.x * scale + offsetX, h.position.z * scale + offsetZ, 3, 0, Math.PI * 2);
+    miniCtx.fill();
+  });
+
+  miniCtx.fillStyle = '#00ccff';
+  timeItems.forEach(t => {
+    miniCtx.beginPath();
+    miniCtx.arc(t.position.x * scale + offsetX, t.position.z * scale + offsetZ, 3, 0, Math.PI * 2);
+    miniCtx.fill();
+  });
+
+  miniCtx.fillStyle = 'black';
+  enemies.forEach(e => {
+    miniCtx.beginPath();
+    miniCtx.arc(e.position.x * scale + offsetX, e.position.z * scale + offsetZ, 4, 0, Math.PI * 2);
+    miniCtx.fill();
+  });
+
+  if (flagCloth) {
+    miniCtx.fillStyle = 'lime';
+    miniCtx.beginPath();
+    miniCtx.arc(flagCloth.position.x * scale + offsetX, flagCloth.position.z * scale + offsetZ, 4, 0, Math.PI * 2);
+    miniCtx.fill();
+  }
+}
+function animate() {
+  requestAnimationFrame(animate);
+  if (!gameStarted || isGameOver) return;
+
+  if (keys['a']) body.position.x -= 0.1;
+  if (keys['d']) body.position.x += 0.1;
+  if (keys['w']) body.position.z -= 0.1;
+  if (keys['s']) body.position.z += 0.1;
+
+  if ((keys[' '] || keys['arrowup']) && isOnGround) {
+    velocityY = jumpPower;
+    isOnGround = false;
+    seJump.currentTime = 0;
+    seJump.play();
+  }
+
+  velocityY += gravity;
+  body.position.y += velocityY;
+
+  isOnGround = false;
+  if (body.position.y <= 0.5) {
+    body.position.y = 0.5;
+    velocityY = 0;
+    isOnGround = true;
+  } else {
+    for (const block of blocks) {
+      const dx = Math.abs(body.position.x - block.position.x);
+      const dz = Math.abs(body.position.z - block.position.z);
+      const dy = body.position.y - block.position.y;
+      if (dx < 1.0 && dz < 1.0 && dy > 0 && dy < 0.6) {
+        body.position.y = block.position.y + 0.75;
+        velocityY = 0;
+        isOnGround = true;
+      }
+    }
+  }
+
+  for (const obs of obstacles) {
+    const dx = Math.abs(body.position.x - obs.position.x);
+    const dz = Math.abs(body.position.z - obs.position.z);
+    const dy = Math.abs(body.position.y - obs.position.y);
+    if (dx < 1.0 && dz < 1.0 && dy < 1.5) {
+      if (body.position.x < obs.position.x) {
+        body.position.x = obs.position.x - 1.0;
+      } else {
+        body.position.x = obs.position.x + 1.0;
+      }
+    }
+  }
+
+  for (let i = coins.length - 1; i >= 0; i--) {
+    const coin = coins[i];
+    if (body.position.distanceTo(coin.position) < 0.8) {
+      scene.remove(coin);
+      coins.splice(i, 1);
+      coinCount++;
+      updateHUD();
+      seCoin.currentTime = 0;
+      seCoin.play();
+    }
+  }
+
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    if (body.position.distanceTo(h.position) < 0.8 && hp < 3) {
+      scene.remove(h);
+      hearts.splice(i, 1);
+      hp++;
+      updateHUD();
+      seCoin.currentTime = 0;
+      seCoin.play();
+    }
+  }
+
+  for (let i = timeItems.length - 1; i >= 0; i--) {
+    const t = timeItems[i];
+    if (body.position.distanceTo(t.position) < 0.8) {
+      scene.remove(t);
+      timeItems.splice(i, 1);
+      timeLeft += 10;
+      updateHUD();
+      seCoin.currentTime = 0;
+      seCoin.play();
+    }
+  }
+
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const enemy = enemies[i];
+    const speed = typeof enemyDirections[i] === 'number' ? 0.05 * enemyDirections[i] : 0.05;
+    enemy.position.x += speed;
+    if (enemy.position.x > enemyPositions[i][0] + 2 || enemy.position.x < enemyPositions[i][0] - 2) {
+      enemyDirections[i] *= -1;
+    }
+
+    const dist = body.position.distanceTo(enemy.position);
+    if (dist < 0.9) {
+      const yDiff = body.position.y - enemy.position.y;
+      if (yDiff > 0.5 && velocityY < 0) {
+        scene.remove(enemy);
+        enemies.splice(i, 1);
+        enemyDirections.splice(i, 1);
+        enemyPositions.splice(i, 1);
+        velocityY = jumpPower * 0.6;
+        seStomp.currentTime = 0;
+        seStomp.play();
+      } else {
+        hp--;
+        updateHUD();
+        seHit.currentTime = 0;
+        seHit.play();
+        if (hp <= 0) {
+          isGameOver = true;
+          alert("💀 GAME OVER 💀");
+          bgm.pause();
+        } else {
+          body.position.set(0, 0.5, 0);
+          velocityY = 0;
+        }
+      }
+    }
+  }
+
+  if (flagCloth && body.position.distanceTo(flagCloth.position) < 1.5) {
+    isGameOver = true;
+    alert("🎉 ゴール！クリアおめでとう！ 🎉");
+    seGoal.play();
+    bgm.pause();
+  }
+
+  const offset = new THREE.Vector3(0, 5, cameraDistance);
+  const cameraTarget = body.position.clone().add(offset);
+  camera.position.lerp(cameraTarget, 0.1);
+  camera.lookAt(body.position);
+
+  drawMinimap();
+  renderer.render(scene, camera);
+}
+
+startButton.addEventListener('click', () => {
+  titleScreen.style.display = 'none';
+  mobileControls.style.display = 'flex';
+  setupMobileControls();
+  bgm.play();
+  gameStarted = true;
+  loadStage1(); // 最初はステージ1から
+});
+
+updateHUD();
+animate();
+</script>
+</body>
+</html>
